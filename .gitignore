@@ -2,6 +2,7 @@
 build/
 dist/
 TodoWidget/
+TodoWidget-optimized-*.bak
 
 # Claude
 .claude/
@@ -13,3 +14,5 @@ __pycache__/
 # Runtime data
 todo_data.json
 todo_settings.json
+todo_recovery_*.json
+todo_*.json.*.tmp

@@ -1,189 +1,77 @@
 # TodoWidget 开发文档
 
-## 项目概述
+## 运行入口
 
-基于 PyWebview 的桌面悬浮待办清单 Widget，使用 HTML/CSS/JS 构建 UI，支持大中小三档视图、待办增删勾选、拖拽排序、数据持久化、跨日自动继承未完成待办。
+原生版入口为 [native/main.cpp](native/main.cpp)，使用 Win32 窗口及标准 EDIT 输入控件，已在 Windows 11 x64、150% 缩放下验证。仓库中保留了 Python / pywebview 原版程序及其运行库。构建后可运行 `build\native\TodoWidget.exe`，或通过 `-Install` 更新本地桌面快捷方式所指向的根目录 EXE。
 
----
+| 路径 | 职责 |
+| --- | --- |
+| `native/main.cpp` | 程序入口、按数据目录限制单实例、再次启动时唤回窗口 |
+| `native/window.hpp` | 输入法、编辑、拖拽、滚动、托盘、置顶、窗口设置、计时和退出 |
+| `native/view.hpp` | 尺寸计算、可见行、命中测试和菜单 |
+| `native/drawing.hpp` | 局部双缓冲、文字、圆角、阴影及复杂文字排版 |
+| `native/model.hpp` | 数据校验、继承、去重、排序及 JSON 快照 |
+| `native/storage.hpp` | 文件读写、外部变更检测、后台写入顺序与刷新 |
+| `native/app.rc`、`native/app.manifest` | 原图标、版本信息和逐显示器 DPI 感知 |
+| `native/tests.cpp` | 日期、列表操作、Unicode、并发提交和异常文件测试 |
+| `native/build.ps1` | 编译、测试和可选安装 |
+| `native/THIRD_PARTY_NOTICES.md` | 第三方组件许可 |
 
-## 文件结构
+## 构建及部署
 
+本机使用 MinGW-w64 x64 的 g++ 8.1 和 windres，以及 C++17。编译工具优先从 PATH 查找，也可以通过 `-CompilerDirectory` 指定。首次构建使用 Python 和 pip 将 `nlohmann_json==3.12.0` 头文件装入项目的 `build/native/deps`。已准备头文件时，可以传入 `-IncludeDirectory`，其下应有 `nlohmann/json.hpp`。
+
+```powershell
+.\native\build.ps1 -Test
+.\native\build.ps1 -Test -Install
 ```
-TodoWidget/
-├── todo_widget.py      # Python 主程序（窗口、API、数据）
-├── todo_widget.html    # UI 模板（HTML/CSS/JS）
-├── TodoWidget.spec     # PyInstaller 打包配置
-├── TodoWidget.exe      # 打包产物（主程序）
-├── _internal/          # 运行时依赖（python38.dll 等）
-├── todo_data.json      # 待办数据（自动生成）
-├── todo_settings.json  # 视图设置（自动生成）
-├── DEVELOPMENT.md      # 本文档
-└── README.md           # 项目说明
-```
 
----
+第一条命令只生成测试程序和待发布 EXE。第二条在测试通过且根目录的主程序已退出时，用同卷文件替换更新根目录 EXE，上一版保存在 `build/native/previous-*.exe`。单独备份原版后再清理构建目录。安装步骤不会把编译机上的 JSON 装进程序。发布时同时保留许可文件。
 
-## 技术架构
+## 窗口和渲染
 
-### 前端（todo_widget.html）
+三档逻辑尺寸为 280 × 420、340 × 540、420 × 660。按显示器 DPI 转换成物理像素，文字缩放限制为 0.8 至 1.2 倍。窗口使用 Win32 置顶和无标题栏样式，优先采用 DWM 圆角，系统不支持时使用窗口区域。
 
-- 纯 HTML/CSS/JS，无框架依赖
-- Apple 风格 UI（圆角、毛玻璃、SF Pro 字体）
-- 通过 `window.pywebview.api` 调用 Python 后端
+列表按现有顺序显示。高度表初始估算为单行，通过前缀和二分查找可见区域。只测量并绘制可见行。定位底部时从末行反向排版，以支持连续的多行文本。拖拽命中只检查当前可见行。短列表编辑只重绘有内容的区域，单独更新时钟时只重绘时钟。
 
-### 后端（todo_widget.py）
+常见单行中文和英文使用 GDI。多行、复杂文字和彩色表情按需启用 DirectWrite 和 Direct2D。窗口静置时释放临时像素缓冲。删除旧版每次操作都重建整个列表并重播入场动画的行为。标题区空白处的拖动交给系统处理。编辑控件按需创建并复用，输入法组字期间跳过提交快捷键。
 
-- PyWebview 创建无边框透明窗口
-- `Api` 类暴露给前端的方法：
-  - `load()` — 加载数据并执行清理/继承逻辑
-  - `save(data_str)` — 保存数据到 JSON
-  - `close()` — 关闭窗口
-  - `minimize()` — 最小化到托盘
-  - `cycle_size()` — 切换窗口尺寸
-  - `start_drag(x, y)` / `do_drag(x, y)` / `stop_drag()` — 窗口拖动
+## 数据契约
 
----
-
-## 配色方案（Apple 风格）
-
-| 变量 | 色值 | 用途 |
-|------|------|------|
-| `--bg` | `#F2F2F7` | 窗口背景灰白 |
-| `--card` | `rgba(255,255,255,0.85)` | 卡片白色（毛玻璃） |
-| `--black` | `#1C1C1E` | 主文字 |
-| `--gray` | `#8E8E93` | 次要文字/时钟 |
-| `--light` | `#AEAEB2` | 占位符/已完成文字 |
-| `--blue` | `#007AFF` | 强调色（+按钮/清空） |
-| `--green` | `#34C759` | 勾选完成 |
-| `--red` | `#FF3B30` | 关闭按钮 |
-
----
-
-## 视图尺寸
-
-| 档位 | 宽×高 |
-|------|-------|
-| small | 280×420 |
-| medium | 340×540 |
-| large | 420×660 |
-
-缩放通过 CSS 变量 `--scale` 实现，JS 根据窗口宽度动态计算。
-
----
-
-## 数据结构
-
-### todo_data.json
+数据目录优先为 EXE 同级的 `_internal`，仅在该目录不存在时使用 EXE 目录。旧版源码模式可能在项目根目录生成同名 JSON，迁移前请核对路径。待办和设置文件均由程序在本地生成，不纳入版本控制。
 
 ```json
 {
-  "2026-05-25": [
-    {"text": "写代码", "done": false},
-    {"text": "买菜", "done": true}
-  ]
+  "2026-12-31": [{"text": "历史待办", "done": false}],
+  "2027-01-01": []
 }
 ```
 
-- key = 日期字符串 `YYYY-MM-DD`
-- value = 待办列表（数组）
+- 使用 Windows 本地日期。首次启动、恢复以及跨过午夜时检查日期。只有缺少当天键时才从最近的历史日期继承未完成项。空数组表示当天已清空。
+- 延续原版加载时按文字保留第一条的规则。移除历史日期中的完成项和空历史日期，保留未来日期。编辑时保留任务已有的附加字段。
+- 新事项和取消勾选的事项插到首条完成项之前。勾选完成移至末尾。拖动时遵循手动指定的位置。
+- `todo_settings.json` 继续使用 `size`、`x`、`y`，坐标以逻辑像素保存。恢复时保证窗口标题区域可见。
 
-### todo_settings.json
+## 保存和故障处理
 
-```json
-{
-  "size": "medium",
-  "x": 800,
-  "y": 40
-}
+日期不变时复用已编码的历史记录和未改动的条目。完整 JSON 快照仍会随数据量增长，避免把全量数据传过浏览器桥接接口。每次操作先更新内存和可见列表，后台单写入者顺序提交，繁忙时只保留最新待写快照。
+
+每次写入先在相同目录创建独立临时文件，写完后原子替换目标。连续编辑结束 750 毫秒后合并执行一次 `FlushFileBuffers`，最小化、休眠和正常退出时也会请求刷新。正常关闭等待待写快照完成。强杀程序可能损失尚未提交的最后几笔更改，并可能留下临时文件。应用崩溃测试不等同于断电测试。
+
+读取非法 JSON 时停止启动并保留原文件。目标时间戳或大小变化时停止覆盖。遇到文件临时占用时短暂重试。若写入持续失败，窗口显示重试提示。检测到外部修改时关闭窗口，可选择写出 `todo_recovery_*.json`，原文件保持原样。
+
+## 回归检查
+
+`-Test` 在构建目录用临时 JSON 测试跨年、清空后重启、去重、未知字段、勾选与排序、只读及冲突文件，并覆盖 1,501 次快速提交和退出等待。渲染测试按 96、120、144、192 DPI 和三档窗口尺寸组合，逐像素比较局部重绘和完整重绘，检查复选框、删除按钮与菜单的点击区域。
+
+界面回归应使用独立副本和合成数据，至少覆盖三档尺寸、置顶、双击编辑、Esc、失焦、拖动、三种清空、最小化与恢复、关闭重启及长列表滚动。测试前后应核对原数据文件摘要。
+
+## 原版维护
+
+`todo_widget.py`、`todo_widget.html`、`TodoWidget.spec` 和 `_internal` 中原有的 Python 3.12、WebView2 依赖按原样保留。只有维护旧版时才使用原有 spec。该配置会打包根目录的 `todo_data.json` 和 `todo_settings.json`。请在独立目录将这两个文件初始化为 `{}`，避免打包个人数据或覆盖当前的 `_internal`。
+
+```powershell
+python -m PyInstaller .\TodoWidget.spec --distpath .\build\legacy-dist --workpath .\build\legacy-work --clean
 ```
 
----
-
-## 路径兼容性
-
-```python
-if getattr(sys, 'frozen', False):
-    _DIR = os.path.dirname(os.path.abspath(sys.executable))
-    _DATA_DIR = os.path.join(_DIR, '_internal')
-else:
-    _DIR = os.path.dirname(os.path.abspath(__file__))
-    _DATA_DIR = _DIR
-```
-
-- 开发模式：源码目录
-- 打包模式：exe 同级的 `_internal` 目录
-
----
-
-## 启动时自动继承与清理
-
-每次启动调用 `load()` 时执行：
-
-1. **判断是否有今天的记录** — 使用 `today in data` 而非 `bool(data.get(today))`
-2. **继承未完成待办** — 仅当今天从未有过记录时，从最近的历史日期继承未完成待办
-3. **清理历史已完成待办** — 遍历历史日期，删除 `done: true` 的项
-4. **删除空日期条目** — 清理后没有内容的历史日期从数据中移除
-
-### 关键修复（2026-05-25）
-
-原代码用 `bool(data.get(today))` 判断，删除后列表为空返回 `False`，导致每次都重新从历史继承。
-
-修复：改用 `today in data`，只要 JSON 中存在今天的 key（即使列表为空），就不再继承。
-
----
-
-## 窗口圆角
-
-使用 Windows 11 DWM API 实现原生圆角：
-
-```python
-DWMWA_WINDOW_CORNER_PREFERENCE = 33
-DWMWCP_ROUND = 2
-dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ...)
-```
-
----
-
-## 打包命令
-
-```bash
-cd D:/Claude_code/tasks/TodoWidget
-pyinstaller TodoWidget.spec --distpath . --workpath build --clean
-```
-
-打包后需要手动移动产物：
-
-```bash
-mv TodoWidget/TodoWidget.exe .
-mv TodoWidget/_internal .
-rmdir TodoWidget
-rm -rf build __pycache__
-```
-
-### 重要：所有代码修改必须同步更新 .exe
-
-每次对 `todo_widget.py` 或 `todo_widget.html` 进行修改后，**必须重新执行打包命令**。
-
----
-
-## 已知限制
-
-1. **Python 3.8** — 使用较旧版本以兼容 PyInstaller
-2. **Windows Only** — 使用了 Windows DWM API 和系统托盘
-3. **字体依赖** — 使用 `Microsoft YaHei UI`，需 Windows 中文环境
-
----
-
-## 后续可加功能参考
-
-- [x] 双击待办修改
-- [x] 跨日继承未完成待办
-- [x] PyWebview 重写 UI
-- [x] 修复删除待办重启残留 bug
-- [ ] 多日待办切换（日期选择器）
-- [ ] 待办分类/标签
-- [ ] 搜索/过滤
-- [ ] 导出/导入
-- [ ] 快捷键支持
-- [ ] 开机自启
-- [ ] 深色模式
+回退时先退出待办，备份当前 EXE 和数据，然后只将备份的原版 `TodoWidget.exe` 放回根目录。原 Python 运行库仍在原位置。不要同时运行两个版本写入同一组文件。

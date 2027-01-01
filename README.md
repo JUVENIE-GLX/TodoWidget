@@ -1,72 +1,34 @@
-# TodoWidget - 桌面待办小组件
+# TodoWidget 桌面待办
 
-## 简介
+TodoWidget 是一款适用于 Windows x64 的置顶待办小工具。新版使用 C++ 和 Win32，按需绘制可见事项，在本地 JSON 文件中保存待办和窗口设置。
 
-Windows 桌面悬浮待办事项小组件，支持置顶、透明、最小化到托盘。
+## 从源码运行
 
-## 技术栈
+新版源码在 [native](native/)。**仓库根目录随附的 `TodoWidget.exe` 是旧版。** 首次从 GitHub 下载后，请先安装支持 C++17 的 MinGW-w64（含 g++ 和 windres）以及带 pip 的 Python 3，在项目根目录打开 PowerShell，执行以下命令。
 
-- Python 3.8
-- PyWebview (HTML/CSS/JS UI)
-- PyInstaller 打包为 exe
-
-## 核心文件
-
-| 文件 | 说明 |
-|------|------|
-| `todo_widget.py` | 主程序源码 |
-| `todo_widget.html` | UI 模板（HTML/CSS/JS） |
-| `TodoWidget.spec` | PyInstaller 打包配置 |
-| `TodoWidget.exe` | 打包产物（主程序） |
-| `_internal/` | 运行时依赖（python38.dll 等） |
-| `DEVELOPMENT.md` | 开发文档 |
-| `todo_data.json` | 待办数据（自动生成） |
-| `todo_settings.json` | 用户设置（自动生成） |
-
-## 构建流程
-
-修改 `todo_widget.py` 或 `todo_widget.html` 后必须重新打包：
-
-```bash
-cd D:/Claude_code/tasks/TodoWidget
-pyinstaller TodoWidget.spec --distpath . --workpath build --clean
+```powershell
+.\native\build.ps1 -Test
+.\build\native\TodoWidget.exe
 ```
 
-打包完成后移动产物并清理：
+直接运行构建目录下的程序会使用独立的数据文件。要沿用已安装版本的待办和快捷方式，请退出待办，在原项目目录执行 `.\native\build.ps1 -Test -Install`。脚本会备份原 EXE，再更新根目录的程序，保留待办和设置。安装完成后双击原桌面快捷方式即可，再次打开可唤回已有窗口。
 
-```bash
-mv TodoWidget/TodoWidget.exe .
-mv TodoWidget/_internal .
-rmdir TodoWidget
-rm -rf build __pycache__
-```
+## 日常使用
 
-## 使用方式
+- 在输入框中输入待办，按 Enter 或点加号添加。新事项放在已完成项之前。
+- 单击左侧圆圈切换完成状态。完成项移到末尾，取消完成后移回待办区。
+- 双击文字编辑。Enter 或失去焦点时保存，Esc 取消。按住文字拖动可调整顺序。
+- 鼠标移到事项上，点右侧的 × 删除。右上角“清空”菜单可分别清空已完成、未完成或全部事项。
+- 红色按钮关闭，黄色按钮切换小、中、大三档，绿色按钮最小化。可从任务栏、托盘或桌面快捷方式恢复。
+- 拖动标题或空白处移动窗口，拖动边缘调整大小。退出后保留位置及所选尺寸档位。
+- 每天首次进入时继承最近一天未完成的待办。手动清空后，当天重新打开仍然为空。
 
-直接双击 `TodoWidget.exe` 启动。
+## 数据和备份
 
-### 功能
+桌面版继续读取程序旁 `_internal` 里的 `todo_data.json` 和 `todo_settings.json`。迁移时先关闭程序，复制这两个文件和 `TodoWidget.exe`，保持目录层级不变。若整个 `_internal` 目录不存在，独立运行的 EXE 将使用同目录下的 JSON 文件。
 
-- 添加/删除/编辑待办
-- 勾选完成（自动排序到底部）
-- 拖拽排序
-- 三种尺寸切换（红绿灯黄按钮）
-- 最小化到托盘（绿按钮）
-- 清空功能（已完成/待办/全部）
-- 跨日自动继承未完成待办
-- 窗口位置记忆
+如果窗口底部出现保存失败提示，先检查磁盘空间和文件占用情况，再点击提示重试。遇到其他程序改写文件时，关闭窗口可选择把内存中的列表另存为恢复副本。
 
-## 注意事项
+## 开发
 
-- 使用已有的 `TodoWidget.spec` 文件打包，不要重新生成
-- 每次重要功能更新后，同步更新 `DEVELOPMENT.md`
-- exe 和 `_internal` 目录必须在同一级目录
-
-## 进度
-
-- [x] 基础待办功能
-- [x] 桌面悬浮置顶
-- [x] 系统托盘最小化
-- [x] PyWebview 重写 UI
-- [x] 修复删除待办重启残留 bug
-- [ ] （按需添加）
+原版 Python、HTML、PyInstaller 配置和运行库仍保留用于维护和回退。构建依赖、验证方式和数据规则见 [开发文档](DEVELOPMENT.md)。
