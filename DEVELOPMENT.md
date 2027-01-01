@@ -2,7 +2,7 @@
 
 ## 运行入口
 
-原生版入口为 [native/main.cpp](native/main.cpp)，使用 Win32 窗口及标准 EDIT 输入控件，已在 Windows 11 x64、150% 缩放下验证。仓库中保留了 Python / pywebview 原版程序及其运行库。构建后可运行 `build\native\TodoWidget.exe`，或通过 `-Install` 更新本地桌面快捷方式所指向的根目录 EXE。
+仓库根目录的 [TodoWidget.exe](TodoWidget.exe) 是 Windows x64 原生版，源码入口为 [native/main.cpp](native/main.cpp)。程序使用 Win32 窗口及标准 EDIT 输入控件，已在 Windows 11 x64、150% 缩放下验证。构建后可运行 `build\native\TodoWidget.exe`，或通过 `-Install` 更新根目录的 EXE。仓库保留了 Python / pywebview 原版源码及其运行库，原版 EXE 可从 [升级前的提交](https://github.com/JUVENIE-GLX/TodoWidget/blob/3084d58b718aa33fc3d19e7ba9edcb7b20e1cc13/TodoWidget.exe) 获取。
 
 | 路径 | 职责 |
 | --- | --- |
